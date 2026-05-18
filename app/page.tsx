@@ -1,65 +1,108 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { CHAPTERS } from "@/lib/chapters";
+import { TopNav } from "@/components/navigation/TopNav";
+import { ChapterNav } from "@/components/navigation/ChapterNav";
+import { ChapterMenu } from "@/components/navigation/ChapterMenu";
+
+// ── Lazy-loaded chapters ──────────────────────────────────────────
+const ChapterComponents = [
+  lazy(() => import("@/chapters/00-Intro").then((m) => ({ default: m.IntroChapter }))),
+  lazy(() => import("@/chapters/01-About").then((m) => ({ default: m.AboutChapter }))),
+  lazy(() => import("@/chapters/02-RetailLuxury").then((m) => ({ default: m.RetailLuxuryChapter }))),
+  lazy(() => import("@/chapters/03-Dining").then((m) => ({ default: m.DiningChapter }))),
+  lazy(() => import("@/chapters/04-Entertainment").then((m) => ({ default: m.EntertainmentChapter }))),
+  lazy(() => import("@/chapters/05-Events").then((m) => ({ default: m.EventsChapter }))),
+  lazy(() => import("@/chapters/06-Leasing").then((m) => ({ default: m.LeasingChapter }))),
+];
+
+// ── Pure crossfade — Apple-level restraint ────────────────────────
+const variants = {
+  enter: { opacity: 0 },
+  center: { opacity: 1, transition: { duration: 0.55, ease: "easeOut" as const } },
+  exit:  { opacity: 0, transition: { duration: 0.3,  ease: "easeIn" as const  } },
+};
+
+export default function Page() {
+  const [current, setCurrent]     = useState(0);
+  const [menuOpen, setMenuOpen]   = useState(false);
+  const [locked, setLocked]       = useState(false);
+
+  const goTo = useCallback((idx: number) => {
+    if (locked || idx === current || idx < 0 || idx >= CHAPTERS.length) return;
+    setLocked(true);
+    setCurrent(idx);
+    setMenuOpen(false);
+    setTimeout(() => setLocked(false), 750);
+  }, [current, locked]);
+
+  const next = useCallback(() => goTo(current + 1), [current, goTo]);
+  const prev = useCallback(() => goTo(current - 1), [current, goTo]);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (menuOpen && e.key === "Escape") { setMenuOpen(false); return; }
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") next();
+      if (e.key === "ArrowLeft"  || e.key === "ArrowUp")   prev();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [next, prev, menuOpen]);
+
+  const Chapter = ChapterComponents[current];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <main className="fixed inset-0 bg-ad-black overflow-hidden">
+
+      {/* ── Chapter content ───────────────────────── */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={current}
+          variants={variants}
+          initial="enter"
+          animate="center"
+          exit="exit"
+          className="absolute inset-0"
+        >
+          <Suspense fallback={
+            <div className="h-full w-full flex items-center justify-center">
+              <div className="w-px h-12 bg-ad-cyan/20 animate-pulse" />
+            </div>
+          }>
+            <Chapter onNext={next} onNavigate={goTo} />
+          </Suspense>
+        </motion.div>
+      </AnimatePresence>
+
+      {/* ── Apple-style topnav (always visible) ─── */}
+      <TopNav
+        chapters={CHAPTERS}
+        current={current}
+        onNavigate={goTo}
+      />
+
+      {/* ── Bottom progress dots + prev/next ─────── */}
+      <ChapterNav
+        current={current}
+        total={CHAPTERS.length}
+        hasPrev={current > 0}
+        hasNext={current < CHAPTERS.length - 1}
+        onPrev={prev}
+        onNext={next}
+        onDotClick={goTo}
+      />
+
+      {/* ── Fullscreen menu (mobile + power users) ── */}
+      <ChapterMenu
+        open={menuOpen}
+        chapters={CHAPTERS}
+        current={current}
+        onNavigate={goTo}
+        onClose={() => setMenuOpen(false)}
+      />
+
+    </main>
   );
 }
